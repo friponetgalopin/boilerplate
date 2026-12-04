@@ -1198,9 +1198,10 @@ Le script remplace `__p__`/`__P__`/`__titre__`/`__domaine__` partout, retire ce 
 ```bash
 git add -A && git commit -m "Initialise <nom> depuis le boilerplate" && git push -u origin main
 ```
-Le push déclenche le workflow commun : tests puis stack-deploy (utilisateur, ports, site Caddy, certificat). Le
-premier déploiement prend ~1 min de plus. Vérifier que `https://<domaine>/healthz` répond `{"ok":true}` (onglet
-Actions ; une alerte ntfy arrive aussi). Domaine personnalisé : rappeler l'enregistrement DNS à créer.
+Le push déclenche le workflow commun : tests puis stack-deploy (utilisateur, ports, site Caddy, certificat), puis
+une vérification depuis Internet : le domaine pointe-t-il vers le VPS, et `https://<domaine>/healthz` répond-il
+`{"ok":true}` ? Le premier déploiement prend ~1 min de plus (certificat). En cas d'échec, l'onglet Actions dit
+quoi corriger (DNS ou certificat). Domaine personnalisé : rappeler l'enregistrement DNS à créer.
 
 ### 5. Rendre la main
 

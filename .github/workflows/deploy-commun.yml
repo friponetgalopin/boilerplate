@@ -48,4 +48,30 @@ jobs:
           rsync -az --delete -e "$SSH" \
             --exclude .git --exclude .github --exclude .venv --exclude data --exclude shots --exclude mobile --exclude .claude \
             ./ "root@$HOST:/srv/stack/incoming/$NAME/"
-          $SSH "root@$HOST" stack-deploy "$NAME" "${GITHUB_SHA::7}"
+          set -o pipefail
+          $SSH "root@$HOST" stack-deploy "$NAME" "${GITHUB_SHA::7}" | tee "$RUNNER_TEMP/deploy.log"
+      - name: Vérifier depuis Internet (DNS, certificat, /healthz)
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          DOMAIN="$(sed -n 's|.*En ligne : https://\([^ ]*\).*|\1|p' "$RUNNER_TEMP/deploy.log" | tail -1)"
+          IP="$(getent ahostsv4 "$DOMAIN" | awk 'NR==1 { print $1 }')"
+          VPS="$(getent ahostsv4 "$HOST" | awk 'NR==1 { print $1 }')"
+          if [ -z "$IP" ]; then
+            echo "::error::$DOMAIN n'existe pas dans le DNS : créer un enregistrement A (ou le joker *) vers l'IP du VPS"
+            exit 1
+          elif [ "$IP" != "$VPS" ]; then
+            echo "::error::$DOMAIN pointe vers $IP, pas vers le VPS : corriger l'enregistrement A chez l'hébergeur DNS"
+            exit 1
+          fi
+          echo "DNS : $DOMAIN pointe bien vers le VPS"
+          for _ in $(seq 1 12); do  # le premier certificat peut prendre une minute
+            if curl -fsS -m 10 "https://$DOMAIN/healthz" | grep -q '"ok":true'; then
+              echo "✔ https://$DOMAIN répond"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::https://$DOMAIN ne répond pas (certificat ?) ; détail ci-dessous"
+          curl -sv -m 10 "https://$DOMAIN/healthz" 2>&1 | tail -15
+          exit 1
