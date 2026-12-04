@@ -29,6 +29,10 @@ Source : dépôt `friponetgalopin/boilerplate`. Chaque projet en a une copie ; l
    disent *pourquoi*, duplication tolérée jusqu'au 3ᵉ usage, aucune abstraction « au cas où ».
 10. **Pas de style ni de JS dans le HTML** : ni `style=`, ni `onclick=`, ni `hx-on`, ni `<script>` inline
     (testé et bloqué par le garde-fou). Le comportement vit dans des composants nommés de `app.js`.
+11. **La moindre donnée un peu personnelle** (nom, e-mail, téléphone, adresse, lieu, photo, note, santé, habitudes…)
+    → **verrou par code d'accès dès la première version, avant tout autre écran** : un code de 6 caractères
+    (majuscules et chiffres) demandé pour accéder à absolument tout, 5 essais ratés par IP → blocage 15 min
+    (§8, « Verrou par code d'accès »). Pas de vraie authentification en v0, mais rien d'ouvert à tous.
 
 ## 2. Briques
 
@@ -99,9 +103,10 @@ la page marche, pas les notifications → tunnel HTTPS (Tailscale Serve, cloudfl
 
 | Sujet | Décision |
 |---|---|
-| Auth interne | prénom dans une liste + **code partagé** 6 caractères `[A-HJ-NP-Z2-9]`, cookie 10 ans (hash du code) ; admin = second code long |
+| Données personnelles en v0 | **verrou par code d'accès** sur tout le site : 6 caractères `[A-HJ-NP-Z2-9]`, 5 essais ratés / IP → 15 min de blocage, cookie 1 an (§8) |
+| Auth interne | le verrou par code + prénom choisi dans une liste ; admin = second code long |
 | Auth publique | lien magique par e-mail (SMTP), cookie de session signé ; jamais de mot de passe maison |
-| Sécurité si public | jeton CSRF HMAC sur les POST, 10 essais de connexion / 15 min / IP, taille max des requêtes, CSP stricte |
+| Sécurité si public | jeton CSRF HMAC sur les POST, 5 essais de connexion / 15 min / IP, taille max des requêtes, CSP stricte |
 | Identifiants | entiers auto-incrémentés, jamais utilisés comme secret ; jeton aléatoire pour les liens partageables |
 | Dates | stockées en ISO (`TEXT`), affichées en français (`date_fr`) ; fuseau `<P>_TZ`, calculs via `datetime.now(TZ)` |
 | Argent | centimes en `INTEGER` |
@@ -139,6 +144,7 @@ touche des utilisateurs ou des données suit toutes les règles (voir §16 Code 
 [ ] uv run check vert ; uv run shot des écrans touchés, regardés en 390×844 et 1280×800
 [ ] chaque écran : états vide / chargement / erreur / succès ; focus visible ; cibles ≥ 44 px
 [ ] chaque nouvelle route : test nominal + test de refus ; chaque migration : test depuis l'ancien schéma
+[ ] donnée personnelle quelque part ? le verrou par code d'accès est en place et testé (§1 règle 11, §8)
 [ ] aucune lib ajoutée hors vendor.toml ; aucun style/JS inline ; aucun fichier > 400 lignes
 [ ] COLLABORATION.md (ce qui a été fait et décidé) et TODO.md (coché, ajouté) à jour
 [ ] stack.toml à jour si domaine, alias, timers ou visibilité changent
@@ -218,10 +224,38 @@ renvoyées pour ne rien perdre. Après succès : 303 (ou fragment mis à jour po
 
 ### Authentification
 
-**Interne (défaut)** — `app/auth.py` :
-- `settings.access_code` (6 caractères `[A-HJ-NP-Z2-9]`) et `settings.admin_code` (long), créés au premier `init`.
-- Connexion : prénom choisi dans une liste + code ; cookie `session` = `"<user_id>.<hmac(code_hash, user_id)>"`,
-  `HttpOnly`, `SameSite=Lax`, `Secure` si `config.SECURE`, 10 ans. Changer le code déconnecte tout le monde.
+**Verrou par code d'accès (obligatoire dès qu'il y a une donnée personnelle, même en v0)** — `app/acces.py`.
+Pas de compte ni de mot de passe : un seul code partagé, demandé pour accéder à **tout** le site (pages,
+fragments, API, fichiers envoyés). C'est la première chose à construire dans un projet concerné.
+
+- Code : 6 caractères tirés de `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (majuscules et chiffres, sans 0/O ni 1/I pour
+  éviter les confusions) avec `secrets.choice`, créé au premier `init` et stocké dans `settings.access_code` ;
+  `settings.secret_key` (`secrets.token_hex(32)`) créé en même temps. Afficher le code : `uv run <p> code` (en SSH
+  sur le VPS, terminal interactif seulement) ; en changer : `uv run <p> code --nouveau` (tout le monde est
+  déconnecté). Saisie insensible à la casse et aux espaces.
+- **Un middleware dans `main.py`** laisse passer seulement : `/code` (formulaire), `/healthz`, `/healthz/lb`,
+  `/robots.txt`, `/manifest.webmanifest`, `/sw.js` et `/static/` (jamais de donnée personnelle
+  dans `/static` : les fichiers envoyés sont servis par une route). Tout le reste exige le cookie `acces`, sinon :
+  HTMX → `HX-Redirect: /code` ; `/api/*` → 401 JSON ; page → 303 vers `/code?next=<chemin>`.
+- Cookie `acces` = `hmac(secret_key, access_code)` en hex, `HttpOnly`, `SameSite=Lax`, `Secure` si
+  `config.SECURE`, 1 an ; vérifié avec `hmac.compare_digest`. Changer le code invalide tous les cookies.
+- **5 essais ratés par IP → blocage 15 min** : table `attempt(ip TEXT, at TEXT)` (IP réelle :
+  `request.client.host`, uvicorn tourne avec `proxy_headers` derrière Caddy). Au `POST /code` : si l'IP a ≥ 5
+  échecs dans les 15 dernières minutes → 429 « Trop d'essais, réessaie dans N min » **sans vérifier le code** ;
+  échec → une ligne ; réussite → on efface les lignes de l'IP, on pose le cookie, 303 vers `next` (seulement un
+  chemin relatif commençant par `/`, sinon `/`). Les lignes de plus de 15 min sont supprimées au passage.
+- Page `/code` : un champ (`autocomplete="one-time-code"`, `inputmode="text"`, `autocapitalize="characters"`),
+  un bouton « Entrer », le message d'erreur ou de blocage ; rien d'autre (pas de nom de projet si c'est sensible).
+- Tests (`tests/test_acces.py`) : sans cookie → 303 vers `/code` (page), `HX-Redirect` (HTMX), 401 (`/api`) ;
+  `/healthz` et `/static` restent ouverts ; mauvais code ×5 puis bon code → 429 ; bon code → cookie puis 200 ;
+  `next` externe (`//exemple.fr`) ignoré ; changer le code → l'ancien cookie ne passe plus.
+- Quand un vrai besoin d'identité arrive (qui a fait quoi, droits différents) : ajouter le prénom (ci-dessous)
+  ou passer à l'auth publique ; le verrou peut rester devant.
+
+**Interne (défaut)** — `app/auth.py`, derrière le verrou par code :
+- `settings.admin_code` (long, `secrets.token_urlsafe(16)`) créé au premier `init`.
+- Identification : prénom choisi dans une liste (le verrou a déjà vérifié le code) ; cookie `session` =
+  `"<user_id>.<hmac(secret_key, user_id)>"`, `HttpOnly`, `SameSite=Lax`, `Secure` si `config.SECURE`, 1 an.
 - `require_user` / `require_admin` : dépendances qui lèvent `LoginRequired`. Gestionnaire dans main.py :
   HTMX → `HX-Redirect: /connexion` ; `/api/*` → 401 JSON ; sinon 303 vers `/connexion?next=…`.
 
@@ -234,8 +268,7 @@ renvoyées pour ne rien perdre. Après succès : 303 (ou fragment mis à jour po
 - CSRF : jeton HMAC(secret, session) dans un `<meta name="csrf">` ; envoyé par HTMX via
   `hx-headers='{"X-CSRF": "{{ csrf }}"}'` sur `<body>` et par les formulaires classiques en champ caché ; vérifié
   par une dépendance sur chaque POST.
-- Limite de tentatives : table `attempt(ip, at)`, 10 essais / 15 min / IP sur la connexion (IP réelle :
-  `request.client.host`, uvicorn lance avec `proxy_headers` derrière Caddy).
+- Limite de tentatives : la même table `attempt(ip, at)` que le verrou, 5 essais / 15 min / IP sur la connexion.
 - Taille max : middleware qui refuse (413) un `Content-Length` > 10 Mo (ajuster pour les uploads).
 
 ### E-mails (`app/mail.py`)
@@ -1013,7 +1046,8 @@ Le script remplace `__p__`/`__P__`/`__titre__`/`__domaine__` partout, retire ce 
 1. `stack.toml` (domaine, `public`, timers) ; `TODO.md` découpé depuis la version minimale du pitch.
 2. Design : tokens dans `app/static/css/app.css` d'après le pitch, remplacer `icon.svg` puis `uv run icons`,
    un **écran de référence**, `uv run shot`, regarder, corriger.
-3. Schéma (`app/db.py`) + migration testée ; auth si nécessaire (`app/auth.py`, §8).
+3. Donnée personnelle dans le pitch ? **D'abord le verrou par code d'accès** (§8), avant tout autre écran.
+   Puis schéma (`app/db.py`) + migration testée ; identification si nécessaire (`app/auth.py`, §8).
 4. Par écran : test → route → gabarit → `uv run check` → `uv run shot` → commit, ligne cochée dans `TODO.md`.
 5. Options : web push (§11), timers (stack.toml + sous-commande CLI), app mobile (§12, une fois le web stable).
 
