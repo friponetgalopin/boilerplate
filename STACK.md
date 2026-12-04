@@ -4,6 +4,12 @@ Une seule façon de faire, pensée pour du code généré par l'IA mais lisible 
 En cas de doute : la décision par défaut (§5) sans demander. Ce qui n'est pas dans ce document n'existe pas
 dans la stack : le demander avant de l'ajouter, puis l'écrire dans `COLLABORATION.md`.
 
+Tout ce qui est ici, nous le connaissons, savons le lire et savons qu'il tient la charge. Ce n'est pas une
+limite à l'imagination : si une solution sort complètement de ce cadre (autre lib, service, langage, architecture)
+mais colle nettement mieux au besoin, la proposer en deux ou trois phrases, avec ce qu'elle apporte et ce qu'elle
+coûte ; si on est d'accord, on part dessus. Pas une alternative à chaque tâche, la stack couvre déjà beaucoup :
+seulement pour ne pas passer à côté de la solution qui change tout.
+
 Source : dépôt `friponetgalopin/boilerplate`. Chaque projet en a une copie ; la mettre à jour avec
 `python3 scripts/init_project.py --mettre-a-jour <chemin du boilerplate>`.
 
