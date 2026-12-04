@@ -104,8 +104,9 @@ la page marche, pas les notifications → tunnel HTTPS (Tailscale Serve, cloudfl
 | Sujet | Décision |
 |---|---|
 | Données personnelles en v0 | **verrou par code d'accès** sur tout le site : 6 caractères `[A-HJ-NP-Z2-9]`, 5 essais ratés / IP → 15 min de blocage, cookie 1 an (§8) |
-| Auth interne | le verrou par code + prénom choisi dans une liste ; admin = second code long |
-| Auth publique | lien magique par e-mail (SMTP), cookie de session signé ; jamais de mot de passe maison |
+| Authentification | **aucune en v0**, sauf si PITCH.md le demande (le verrou par code n'en est pas une : il ne sait pas qui est qui) |
+| Auth si demandée, interne | prénom choisi dans une liste, derrière le verrou par code ; admin = second code long |
+| Auth si demandée, publique | lien magique par e-mail (SMTP), cookie de session signé ; jamais de mot de passe maison |
 | Sécurité si public | jeton CSRF HMAC sur les POST, 5 essais de connexion / 15 min / IP, taille max des requêtes, CSP stricte |
 | Identifiants | entiers auto-incrémentés, jamais utilisés comme secret ; jeton aléatoire pour les liens partageables |
 | Dates | stockées en ISO (`TEXT`), affichées en français (`date_fr`) ; fuseau `<P>_TZ`, calculs via `datetime.now(TZ)` |
@@ -116,7 +117,7 @@ la page marche, pas les notifications → tunnel HTTPS (Tailscale Serve, cloudfl
 | Images | upload → Pillow → WebP ≤ 1000 px, nom `uuid4().hex`, dans `DATA_DIR/uploads` |
 | Textes | langue de la fiche ; tutoiement si interne |
 | Erreurs | toast pour HTMX (texte court), page `erreur.html` sinon ; jamais de trace affichée |
-| Temps réel | rafraîchissement HTMX toutes les 20 s ; SSE si vraiment nécessaire ; jamais de WebSocket |
+| Temps réel | polling HTMX (5 s) si l'enjeu n'est pas réellement temps réel ; SSE pour un flux serveur → page ; WebSocket pour l'échange dans les deux sens à faible latence (§8) |
 | Tâches planifiées | timers systemd déclarés dans `stack.toml` → commande `uv run <p> …` ; « du jour » calculé à l'appel plutôt que par tâche |
 | Indexation | interne → `public = false` dans stack.toml (robots Disallow + noindex) |
 | Logs | stdout (journald), pas de fichier de log |
@@ -224,6 +225,10 @@ renvoyées pour ne rien perdre. Après succès : 303 (ou fragment mis à jour po
 
 ### Authentification
 
+**Par défaut, aucune en v0** : pas de compte, pas d'identification, sauf si PITCH.md le demande. Seule exception
+obligatoire : le verrou par code d'accès ci-dessous dès qu'une donnée personnelle existe ; il protège l'accès
+sans savoir qui est qui.
+
 **Verrou par code d'accès (obligatoire dès qu'il y a une donnée personnelle, même en v0)** — `app/acces.py`.
 Pas de compte ni de mot de passe : un seul code partagé, demandé pour accéder à **tout** le site (pages,
 fragments, API, fichiers envoyés). C'est la première chose à construire dans un projet concerné.
@@ -252,14 +257,14 @@ fragments, API, fichiers envoyés). C'est la première chose à construire dans 
 - Quand un vrai besoin d'identité arrive (qui a fait quoi, droits différents) : ajouter le prénom (ci-dessous)
   ou passer à l'auth publique ; le verrou peut rester devant.
 
-**Interne (défaut)** — `app/auth.py`, derrière le verrou par code :
+**Interne (si demandée)** — `app/auth.py`, derrière le verrou par code :
 - `settings.admin_code` (long, `secrets.token_urlsafe(16)`) créé au premier `init`.
 - Identification : prénom choisi dans une liste (le verrou a déjà vérifié le code) ; cookie `session` =
   `"<user_id>.<hmac(secret_key, user_id)>"`, `HttpOnly`, `SameSite=Lax`, `Secure` si `config.SECURE`, 1 an.
 - `require_user` / `require_admin` : dépendances qui lèvent `LoginRequired`. Gestionnaire dans main.py :
   HTMX → `HX-Redirect: /connexion` ; `/api/*` → 401 JSON ; sinon 303 vers `/connexion?next=…`.
 
-**Publique** — lien magique, jamais de mot de passe maison :
+**Publique (si demandée)** — lien magique, jamais de mot de passe maison :
 - Table `login_token(token TEXT PRIMARY KEY, email, expires_at, used INTEGER)` ; jeton `secrets.token_urlsafe(32)`,
   15 minutes, usage unique ; e-mail via `app/mail.py` ; session signée par `settings.secret_key` (HMAC).
 - Suppression de compte disponible dans l'interface (obligatoire pour l'App Store si app mobile).
@@ -304,9 +309,24 @@ avec `?` = mots de l'utilisateur échappés (`'"' + mot.replace('"', '""') + '"*
 
 ### Temps réel
 
-Défaut : `hx-trigger="every 20s"` sur le bloc. Si la latence compte vraiment : SSE — route
-`StreamingResponse(generator(), media_type="text/event-stream")` qui émet `event: maj\ndata: <html>\n\n`, côté
-page l'extension htmx SSE (îlot vendor `htmx-ext-sse`). Jamais de WebSocket.
+Choisir le plus simple qui suffit :
+
+| Besoin | Outil | Exemples |
+|---|---|---|
+| Voir des changements à quelques secondes près | **polling HTMX** : `hx-trigger="every 5s"` sur le bloc (2 s si ça doit paraître instantané, 30-60 s pour un tableau de bord) | votes, statut d'une commande, liste partagée |
+| Le serveur pousse un flux vers la page | **SSE** : `StreamingResponse(generator(), media_type="text/event-stream")` qui émet `event: maj\ndata: <html>\n\n` ; extension htmx SSE (îlot vendor `htmx-ext-sse`) | progression d'une tâche, fil d'activité, notifications dans la page |
+| Échanges dans les deux sens, faible latence | **WebSocket** : `@app.websocket("/ws/…")` de FastAPI (uvicorn[standard] inclut le support) ; côté page un composant Alpine avec `WebSocket` natif, ou l'extension htmx ws (îlot vendor `htmx-ext-ws`) | chat, présence, jeu, édition à plusieurs |
+
+Préférer le polling tant que l'enjeu n'est pas réellement temps réel : il ne demande rien de plus que des routes
+ordinaires, se teste comme elles et survit aux redéploiements. Avec SSE ou WebSocket, à savoir :
+- le verrou par code s'applique aussi : le middleware HTTP ne voit pas les WebSocket, donc la route vérifie
+  elle-même le cookie `acces` (`websocket.cookies`) avant `accept()`, sinon `close(code=4401)` ; la CSP (`connect-src 'self'`
+  couvre `wss://` sur le même domaine) ; Caddy relaie SSE et WebSocket sans configuration ;
+- un redéploiement coupe les connexions : le client se reconnecte (l'extension htmx le fait ; avec `WebSocket`
+  natif, reconnexion avec délai croissant dans le composant) et recharge l'état depuis une route normale ;
+- l'état partagé vit dans SQLite, pas en mémoire : pendant une bascule, deux instances tournent ; une liste des
+  connexions ouvertes en mémoire du processus suffit pour diffuser, tant que chaque message est aussi écrit en base ;
+- tests : `TestClient(app).websocket_connect("/ws/…")` pour le nominal et le refus sans cookie.
 
 ### Tâches planifiées
 
@@ -341,7 +361,7 @@ donnée personnelle (e-mail, IP) dans les messages. Lecture : `journalctl -u '<p
 | Cas | Attributs |
 |---|---|
 | Onglets / navigation partielle | `hx-get="/partials/x" hx-target="#panel" hx-push-url="/page?tab=x"` |
-| Rafraîchissement auto | `hx-get="/partials/x" hx-trigger="every 20s" hx-target="this" hx-swap="outerHTML"` |
+| Rafraîchissement auto | `hx-get="/partials/x" hx-trigger="every 5s" hx-target="this" hx-swap="outerHTML"` |
 | Recherche | `hx-get="/partials/resultats" hx-trigger="input changed delay:300ms, search" hx-target="#resultats"` |
 | Action sur un élément | `hx-post="/items/3/done" hx-target="closest li" hx-swap="outerHTML"` |
 | Formulaire avec erreurs | `<form hx-post="/items" hx-target="this" hx-swap="outerHTML">` (le serveur renvoie le formulaire) |
@@ -465,7 +485,7 @@ to = "app/static/vendor/sortable.min.js"
 ```
 Puis `uv run vendor`. Mettre à jour : changer version, url et sha256, relancer.
 
-### Liste validée (versions vérifiées le 3 décembre 2026)
+### Liste validée (versions vérifiées le 4 décembre 2026)
 
 | Lib | Usage | Entrée (`extract` → `to`) | sha256 de l'archive |
 |---|---|---|---|
@@ -474,6 +494,7 @@ Puis `uv run vendor`. Mettre à jour : changer version, url et sha256, relancer.
 | sortablejs 1.15.7 | glisser-déposer, tri de listes | `package/Sortable.min.js` | `66cbfc8fa18860783584fe0c346baf6cbf3399da72d23d21053425ba232abed4` |
 | uplot 1.6.32 | séries temporelles, graphiques denses | `package/dist/uPlot.iife.min.js` + `package/dist/uPlot.min.css` | `4b8a8191e425658e3ea8c8c1314b0fc679c861ee3a1af2b20c7b16ba50b5133d` |
 | htmx-ext-sse 2.2.4 | temps réel (SSE) | `package/dist/sse.min.js` | `90b46f5ab915ba2f64e6348448c8dba509277a47e15c125ffb65754eb4f6b5dc` |
+| htmx-ext-ws 2.0.4 | temps réel (WebSocket) | `package/dist/ws.min.js` | `bbaf50dad41c4acefeb7c7ffdb1c961f7c64ea1d0258a5f7f86948dbfb4d2f25` |
 | @ionic/core 9.0.15 | composants natifs (app mobile) | dossier `package/dist/ionic` + `package/css/ionic.bundle.css` | `260dc94f5ff45d049d8e3f1ef7a2bd924803b1aa3dc96756c241299f0d86337f` |
 
 URL d'archive npm : `https://registry.npmjs.org/<paquet>/-/<nom>-<version>.tgz` (pour un paquet `@scope/nom` :
