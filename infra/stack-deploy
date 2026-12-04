@@ -219,8 +219,16 @@ $SITES {
 }
 $WWW
 CADDY
+# Le journal est créé ici au nom de caddy : sinon `caddy validate`, lancé en root, le créerait au nom de root
+# et Caddy (utilisateur caddy) ne pourrait plus l'ouvrir au rechargement.
+LOG="/var/log/caddy/$NAME.access.log"
+[[ -e $LOG ]] || install -o caddy -g caddy -m 640 /dev/null "$LOG"
+chown caddy:caddy "$LOG" && chmod 640 "$LOG"
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
-systemctl reload caddy
+if ! systemctl reload caddy; then
+  journalctl -u caddy -n 25 --no-pager || true
+  die "Caddy a refusé la nouvelle configuration (détail ci-dessus) ; l'ancienne continue de servir les sites"
+fi
 
 # ——— redémarrage progressif : une instance à la fois, l'autre sert le site ———
 STEP="redémarrage"
