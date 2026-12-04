@@ -35,8 +35,10 @@ fi
 /usr/local/bin/uv --version
 
 say "Configuration /etc/stack"
-install -d -m 700 /etc/stack /srv/stack /srv/stack/incoming /var/backups/stack
-touch /etc/stack/ports
+install -d -m 700 /srv/stack /srv/stack/incoming /var/backups/stack
+# /etc/stack lisible par tous (le projet monitoring lit le registre des ports) ; secrets.env reste en 600.
+install -d -m 755 /etc/stack && chmod 755 /etc/stack
+touch /etc/stack/ports && chmod 644 /etc/stack/ports
 if [[ ! -f /etc/stack/stack.env ]]; then
   cat > /etc/stack/stack.env <<'ENV'
 # Couche globale de la stack. Modifiable à la main ; bootstrap.sh ne l'écrase jamais.
