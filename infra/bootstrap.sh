@@ -80,6 +80,7 @@ if ! grep -qs "import sites/\*" "$MAIN"; then
   fi
 fi
 caddy validate --config "$MAIN" --adapter caddyfile >/dev/null
+chown caddy:caddy /var/log/caddy/*.log 2>/dev/null || true  # validate (root) crée les journaux absents au nom de root
 systemctl enable caddy >/dev/null 2>&1
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 for WEBPORT in 80 443; do
