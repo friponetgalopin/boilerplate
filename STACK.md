@@ -466,7 +466,7 @@ cartes). Une lib entre dans un projet comme un **îlot** : un fichier figé, env
    `vendor.lock` ; `test_rules.py` vérifie que rien n'a été modifié à la main.
 3. Enveloppée dans **un seul composant Alpine** (ou une fonction nommée) dans `app.js` ou `static/js/<zone>.js`.
 4. Chargée seulement par les pages qui l'utilisent : `{% block vendor %}<script src="{{ static('vendor/x.min.js') }}" defer></script>{% endblock %}`.
-5. Poids raisonnable (≲ 60 ko compressés) ; une ligne dans `COLLABORATION.md` (date, lib, pourquoi, alternative native écartée).
+5. Poids raisonnable (≲ 60 ko compressés, sauf fonctionnalité très graphique : plus bas) ; une ligne dans `COLLABORATION.md` (date, lib, pourquoi, alternative native écartée).
 6. Pas d'*import map* (script inline, bloqué par la CSP) : un module importe la lib par son chemin absolu
    (`import Sortable from "/static/vendor/sortable.esm.js"`) ou on utilise la globale UMD.
 
@@ -495,6 +495,7 @@ Puis `uv run vendor`. Mettre à jour : changer version, url et sha256, relancer.
 | uplot 1.6.32 | séries temporelles, graphiques denses | `package/dist/uPlot.iife.min.js` + `package/dist/uPlot.min.css` | `4b8a8191e425658e3ea8c8c1314b0fc679c861ee3a1af2b20c7b16ba50b5133d` |
 | htmx-ext-sse 2.2.4 | temps réel (SSE) | `package/dist/sse.min.js` | `90b46f5ab915ba2f64e6348448c8dba509277a47e15c125ffb65754eb4f6b5dc` |
 | htmx-ext-ws 2.0.4 | temps réel (WebSocket) | `package/dist/ws.min.js` | `bbaf50dad41c4acefeb7c7ffdb1c961f7c64ea1d0258a5f7f86948dbfb4d2f25` |
+| three 0.187.0 | 3D (WebGL) ; deux entrées `three` et `three-core` | `package/build/three.module.js` et `package/build/three.core.js` → `app/static/vendor/three/` | `ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728` |
 | @ionic/core 9.0.15 | composants natifs (app mobile) | dossier `package/dist/ionic` + `package/css/ionic.bundle.css` | `260dc94f5ff45d049d8e3f1ef7a2bd924803b1aa3dc96756c241299f0d86337f` |
 
 URL d'archive npm : `https://registry.npmjs.org/<paquet>/-/<nom>-<version>.tgz` (pour un paquet `@scope/nom` :
@@ -522,6 +523,113 @@ Alpine.data("sortable", () => ({
 }));
 ```
 Route : `POST /items/ordre` avec `ids: str = Form("")`, met à jour une colonne `position` dans une transaction.
+
+### Fonctionnalité très graphique : simulation, 3D, animation
+
+Quand le cœur du projet est une scène (simulation de gravité, vue 3D, animation trouvée sur un CodePen), la scène
+peut sortir des limites ci-dessus : du JS natif aussi long qu'il faut (découpé en modules), une lib plus lourde que
+60 ko, three.js. Une condition : que ce soit soigné (fluide, net, responsive, mouvement réduit respecté) et noté
+dans `COLLABORATION.md` (quoi, pourquoi, poids).
+
+**Tout ce qui l'entoure ne change pas** : pages FastAPI et gabarits, HTMX pour les échanges, Alpine pour les
+contrôles, CSS pur, SQLite, CSP, pas de build, pas de CDN (la lib du CodePen passe par `vendor.toml`, depuis le
+registre npm), déploiement. La scène est un îlot plus gros, pas une seconde application.
+
+**Organisation**
+- Un `<canvas>` dans le gabarit, avec `role="img"` et un `aria-label` qui décrit la scène ; les contrôles sont de
+  vrais éléments HTML (boutons, `<input type="range">`), utilisables au clavier.
+- Un dossier `app/static/js/<scène>/` : `physique.js` (état et calcul, sans DOM), `rendu.js` (dessin),
+  `scene.js` (boucle, entrées, taille). Imports relatifs entre eux (`import { pas } from "./physique.js"`), chargé
+  par `{% block vendor %}<script type="module" src="{{ static('js/<scène>/scene.js') }}"></script>{% endblock %}`.
+- `// @ts-check` et des annotations JSDoc en tête de chaque module : l'éditeur vérifie les types, sans build.
+- La scène expose quelques fonctions (`demarrer`, `arreter`, `regler(nom, valeur)`) ; un composant Alpine les
+  appelle depuis les contrôles. Dans l'autre sens, la scène émet un `CustomEvent` (ex. `orbite:collision`) pour ce
+  qui s'affiche hors du canvas. La boucle n'appelle jamais Alpine et l'état de la scène n'est pas réactif (un objet
+  simple, pas un `Alpine.reactive` modifié 60 fois par seconde).
+- Sauvegarder (scénario, paramètres, score) : un JSON envoyé par `htmx.ajax` ou un formulaire, validé côté serveur,
+  rangé dans SQLite, comme le reste.
+
+**Boucle et calcul**
+- `requestAnimationFrame` pour le rendu ; la physique avance par pas fixes (accumulateur, ex. 1/120 s), pour que le
+  résultat ne dépende pas de la fréquence de l'écran. Pas de plus de ~5 pas par image (sinon l'onglet gèle après
+  une pause).
+- Orbites et gravité : un intégrateur symplectique (leapfrog / Verlet vitesse) ; Euler explicite fait dériver
+  l'énergie et les orbites spiralent. Adoucir la force à courte distance (`r² + ε²`) contre les explosions.
+- Netteté : taille du canvas × `devicePixelRatio`, recalculée par un `ResizeObserver`.
+- Pause quand l'onglet est caché (`visibilitychange`) ou la scène hors de l'écran (`IntersectionObserver`).
+- `prefers-reduced-motion` : la scène démarre en pause, avec un bouton lecture visible.
+- Beaucoup de calcul (milliers de corps) : un Web Worker (`worker-src 'self'` est déjà permis) qui renvoie un
+  `Float32Array` transféré par `postMessage`.
+
+**Tests** : la physique, sans DOM, se teste dans un vrai navigateur avec Playwright (déjà installé). Un fichier
+`tests/test_navigateur_<scène>.py` : le workflow commun installe Chromium seulement si un tel fichier existe.
+```python
+from playwright.sync_api import sync_playwright
+from app.tasks import _browser, _server
+
+def test_energie_conservee():
+    with _server() as url, sync_playwright() as p:
+        page = _browser(p).new_page()
+        page.goto(url + "/healthz")  # même origine que /static
+        derive = page.evaluate("""async () => {
+            const m = await import("/static/js/orbite/physique.js");
+            const s = m.systemeSoleilTerre(); const e0 = m.energie(s);
+            for (let i = 0; i < 10000; i++) m.pas(s, 1 / 120);
+            return Math.abs(m.energie(s) - e0) / Math.abs(e0);
+        }""")
+        assert derive < 1e-3
+```
+Dans ces tests : `page.evaluate` et les sélecteurs (`wait_for_selector`), pas `wait_for_function("…")` avec une
+chaîne (évaluée dans la page, donc bloquée par la CSP).
+
+**three.js** : toléré, malgré son poids (~420 ko compressés). Les modules annexes (`OrbitControls`…) importent
+`"three"` par son nom, ce qui exige une *import map* : c'est le seul script inline permis, autorisé par son
+empreinte dans la CSP.
+```toml
+[three]
+version = "0.187.0"
+url = "https://registry.npmjs.org/three/-/three-0.187.0.tgz"
+sha256 = "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"
+extract = "package/build/three.module.js"
+to = "app/static/vendor/three/three.module.js"
+
+[three-core]      # même archive ; three.module.js l'importe par ./three.core.js
+version = "0.187.0"
+url = "https://registry.npmjs.org/three/-/three-0.187.0.tgz"
+sha256 = "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"
+extract = "package/build/three.core.js"
+to = "app/static/vendor/three/three.core.js"
+
+[three-orbitcontrols]   # une entrée par module annexe utilisé
+version = "0.187.0"
+url = "https://registry.npmjs.org/three/-/three-0.187.0.tgz"
+sha256 = "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"
+extract = "package/examples/jsm/controls/OrbitControls.js"
+to = "app/static/vendor/three/addons/controls/OrbitControls.js"
+```
+```python
+# app/web.py : l'import map, exposée aux gabarits
+IMPORTMAP = json.dumps({"imports": {
+    "three": "/static/vendor/three/three.module.js",
+    "three/addons/": "/static/vendor/three/addons/",
+}})
+templates.env.globals.update(importmap=IMPORTMAP)
+
+# app/main.py : son empreinte autorisée dans script-src
+digest = base64.b64encode(hashlib.sha256(IMPORTMAP.encode()).digest()).decode()
+"script-src 'self' 'sha256-" + digest + "'",
+```
+```html
+{% block vendor %}
+<script type="importmap">{{ importmap|safe }}</script>  {# avant tout module #}
+<script type="module" src="{{ static('js/galaxie/scene.js') }}"></script>
+{% endblock %}
+```
+Dans les modules : `import * as THREE from "three"` et
+`import { OrbitControls } from "three/addons/controls/OrbitControls.js"`. Bonnes pratiques propres à three.js :
+`renderer.setPixelRatio(Math.min(devicePixelRatio, 2))`, `renderer.setAnimationLoop` (arrêté hors écran),
+`dispose()` des géométries, matériaux et textures quand la scène est retirée (navigation HTMX), une seule
+`WebGLRenderer` par page.
 
 ## 11. PWA et notifications web push
 

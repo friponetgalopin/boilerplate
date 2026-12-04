@@ -49,7 +49,7 @@ def check_write(root: Path, tool_input: dict) -> None:
         if re.search(r"\son[a-z]+=", text) or "hx-on" in text:
             block(f"{rel} : gestionnaire inline (onclick=, hx-on) ; passer par un composant dans app.js.")
         for tag in re.findall(r"<script\b[^>]*>", text):
-            if "src=" not in tag and "ld+json" not in tag:
+            if "src=" not in tag and "ld+json" not in tag and "importmap" not in tag:  # importmap : STACK.md §10
                 block(f"{rel} : <script> inline ; le code va dans app/static/js/.")
 
 

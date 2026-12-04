@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+      - if: hashFiles('tests/test_navigateur_*.py') != ''  # tests dans un navigateur (STACK.md §10)
+        run: uv run playwright install --with-deps chromium
       - run: uv run check
 
   deploy:

@@ -26,7 +26,9 @@ def test_pas_de_style_ni_de_script_inline():
         assert not re.search(r"\son[a-z]+=", text), f"{p.name} : gestionnaire on…= inline (composant Alpine)"
         assert "hx-on" not in text, f"{p.name} : hx-on (interdit sous CSP, passer par app.js)"
         for script in re.findall(r"<script\b[^>]*>", text):
-            assert "src=" in script or "application/ld+json" in script, f"{p.name} : <script> inline ({script})"
+            assert "src=" in script or "application/ld+json" in script or "importmap" in script, (
+                f"{p.name} : <script> inline ({script})"
+            )
 
 
 def test_pas_de_node_hors_mobile():
