@@ -19,6 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SELF = Path(__file__).resolve()
 NAME = re.compile(r"^[a-z][a-z0-9]{1,29}$")
+# Noms d'utilisateurs ou de groupes qui existent déjà sur un VPS Ubuntu (admin donne même sudo).
+RESERVES = {"admin", "adm", "sudo", "root", "staff", "users", "www", "daemon", "bin", "sys", "mail", "news", "caddy"}
 TEXT = {".py", ".toml", ".md", ".html", ".css", ".js", ".json", ".yml", ".yaml", ".txt", ".svg", ""}
 # Fichiers qui parlent des marqueurs __p__… littéralement : jamais modifiés par l'initialisation.
 VERBATIM = {"STACK.md", ".claude/hooks/garde_fou.py", "scripts/init_project.py"}
@@ -113,6 +115,8 @@ def main() -> None:
         return update(Path(a.mettre_a_jour).resolve())
     if not a.nom or not NAME.match(a.nom):
         sys.exit("Usage : init_project.py <nom> --titre ... (nom : [a-z][a-z0-9]{1,29})")
+    if a.nom in RESERVES:
+        sys.exit(f"✖ « {a.nom} » est déjà un nom système sur le VPS : choisir un autre nom (le domaine peut rester).")
     init(a.nom, a.titre or a.nom.capitalize(), a.domaine or f"{a.nom}.ebgn.fr")
 
 
