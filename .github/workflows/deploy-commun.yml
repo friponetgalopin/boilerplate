@@ -1,5 +1,6 @@
 # Workflow commun, appelé par chaque projet (STACK.md §13) :
-#   jobs: { deploy: { uses: friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@v1, secrets: inherit } }
+#   jobs: { deploy: { uses: friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@main, secrets: inherit } }
+# Suivi par @main : chaque push ici touche tous les projets à leur déploiement suivant (STACK.md §13).
 # Tests sur toutes les branches ; mise en ligne seulement sur la branche par défaut.
 # Secrets de l'organisation : VPS_HOST, VPS_SSH_KEY (clé privée complète, lignes BEGIN/END comprises).
 name: deploy

@@ -862,7 +862,7 @@ requis) ; à ajouter seulement si les sorties deviennent fréquentes.
 
 ```
 git push (branche par défaut)
-  → GitHub Actions : workflow commun friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@v1
+  → GitHub Actions : workflow commun friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@main
       1. uv sync --frozen && uv run check
       2. rsync du code → VPS:/srv/stack/incoming/<p>/
       3. ssh VPS stack-deploy <p> <sha>
@@ -873,7 +873,7 @@ Autres branches : tests seulement. Redéployer sans commit : onglet Actions → 
 
 ### Dans un projet
 
-- `.github/workflows/deploy.yml` (quelques lignes, ne pas modifier) : `uses: friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@v1`
+- `.github/workflows/deploy.yml` (quelques lignes, ne pas modifier) : `uses: friponetgalopin/boilerplate/.github/workflows/deploy-commun.yml@main`
   + `secrets: inherit`.
 - `stack.toml` (optionnel) :
 ```toml
@@ -926,10 +926,15 @@ Clé de déploiement (une fois) : `ssh-keygen -t ed25519 -f ~/.ssh/ebgn_deploy -
 
 ### Mettre à jour la stack pour tous les projets
 
-Le workflow commun et les scripts VPS vivent dans `friponetgalopin/boilerplate`. Correction compatible : commit sur `main` puis
-déplacer l'étiquette `v1` (`git tag -f v1 && git push -f origin v1`) ; tous les projets l'utilisent au
-déploiement suivant. Changement incompatible : nouvelle étiquette `v2`, projets migrés un par un. Les scripts
-VPS sont réinstallés par le workflow `vps.yml` (automatique quand `infra/` change, ou Run workflow).
+Le workflow commun et les scripts VPS vivent dans `friponetgalopin/boilerplate`. Les projets appellent le
+workflow commun **par `@main`** (choix fait pour ne rien avoir à penser : pas d'étiquette à déplacer) : un commit
+sur `main` du boilerplate s'applique à tous les projets dès leur déploiement suivant. En contrepartie :
+- toucher `deploy-commun.yml` sur une branche, et ne la fusionner dans `main` qu'une fois le workflow `test` vert ;
+- rester compatible : ne pas renommer un secret ni changer ce que le workflow attend d'un projet sans mettre à
+  jour tous les projets dans la foulée ;
+- si un déploiement casse partout : `git revert` du dernier commit du boilerplate, puis relancer le déploiement.
+
+Les scripts VPS sont réinstallés par le workflow `vps.yml` (automatique quand `infra/` change, ou Run workflow).
 
 Dans un projet, `STACK.md`, le garde-fou et les fichiers de règles se mettent à jour avec
 `python3 scripts/init_project.py --mettre-a-jour <chemin d'un clone du boilerplate>` (relire le diff, puis commit).
@@ -1211,6 +1216,7 @@ la main. Relire le diff, puis commit « Met à jour depuis le boilerplate vX ».
 
 ### Faire évoluer le boilerplate
 
-Modifier `friponetgalopin/boilerplate`, vérifier que le workflow `test` passe (il initialise une copie et lance
-`uv run check`), puis déplacer l'étiquette `v1` (`git tag -f v1 && git push -f origin v1`) pour le workflow commun.
-Changement incompatible : `v2`, projets migrés un par un. Version courante : fichier `VERSION`.
+Modifier `friponetgalopin/boilerplate` et vérifier que le workflow `test` passe (il initialise une copie et
+lance `uv run check`). Le workflow commun étant suivi par `@main`, il s'applique tout de suite à tous les projets
+(§13, « Mettre à jour la stack pour tous les projets »). Version courante : fichier `VERSION`, à augmenter à
+chaque évolution (correctif 1.3.1 → 1.3.2, ajout 1.3 → 1.4).
