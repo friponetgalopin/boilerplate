@@ -83,8 +83,11 @@ mobile/                  ← seulement si app iOS/Android (Capacitor) ; seul end
 ```
 
 Nom du projet `<p>` : `[a-z][a-z0-9]{1,29}`, jamais un nom déjà pris sur le VPS (`admin`, `sudo`, `staff`, `www`… :
-refusés par `init_project.py` et stack-deploy ; `admin` donnerait même `sudo` sous Ubuntu). Il sert de nom de dépôt, d'utilisateur Linux, de service, de paquet
-et de sous-domaine (`<p>.<STACK_DOMAIN>`, `ebgn.fr` par défaut). Préfixe des variables : `<P>_` (majuscules).
+refusés par `init_project.py` et stack-deploy ; `admin` donnerait même `sudo` sous Ubuntu). Il sert de nom de dépôt
+GitHub, d'utilisateur Linux, de service, de paquet et de sous-domaine. **Sauf mention contraire, le sous-domaine est
+le nom du dépôt** : `friponetgalopin/<p>` → `https://<p>.<STACK_DOMAIN>` (`ebgn.fr` par défaut, couvert par le DNS
+joker). Un autre domaine seulement si on le demande, avec `domain` dans `stack.toml` (ex. le dépôt `monitoring` servi
+sur admin.ebgn.fr). Préfixe des variables : `<P>_` (majuscules).
 
 ## 4. Commandes
 
