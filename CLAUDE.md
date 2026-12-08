@@ -102,11 +102,14 @@ produit paraît soigné, ce sont les preuves accumulées à l'usage, à trois en
   atteint, erreur, attente) a un seul motif partout, avec les chiffres précis (« 2 sur 2 utilisés, renouvelés le
   1ᵉʳ janvier ») plutôt qu'un message générique. Une incohérence ralentit bien plus que les gens ne le disent.
 - Les pires moments. Un paiement refusé, une connexion perdue, une erreur : dire ce qui s'est passé, ce que la
-  personne peut vérifier et lui donner l'action ou le contact au même endroit. Un échec bien rattrapé laisse un
-  meilleur souvenir qu'aucun échec.
+  personne peut vérifier et lui donner l'action ou le contact au même endroit. Un échec bien rattrapé satisfait
+  autant qu'aucun échec, mais ne retient pas mieux : l'éviter d'abord, le rattraper toujours.
 - Pour le vérifier : parcourir le flux principal comme un vrai utilisateur, puis le casser exprès (couper le réseau
   en plein milieu, vider chaque liste, provoquer chaque erreur) et soigner ces écrans autant que ceux du succès.
   La liste des états à prévoir est dans STACK.md §9 (« États obligatoires de chaque écran »).
+- Ce que j'annonce n'est pas ce que j'ai fait. Les outils d'IA laissent de côté environ un quart de leurs propres
+  intentions de design, plus d'un tiers pour les exigences fonctionnelles (« Design Theater », AIES 2026). Avant
+  de conclure, vérifier sur les captures chaque retour, annulation ou état d'erreur annoncé, pas dans le code.
 
 ## Rappels
 
