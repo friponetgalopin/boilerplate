@@ -73,6 +73,41 @@ barreau qui marche entièrement :
   passé et comment corriger, sans s'excuser. Un écran vide invite à agir.
 - Vérifier avec `uv run shot`, regarder, et retirer un accessoire avant de conclure.
 
+## L'interface parle à l'utilisateur, jamais au développeur
+
+- Aucun texte technique ou destiné au développeur, pour quiconque utilise l'application : « Données fictives »,
+  « Démo destinée à… », « Prototype », « Version de test », noms de tables, de routes ou de bibliothèques, numéros
+  de version. Ces informations vont dans COLLABORATION.md, les commits ou les journaux.
+- Données d'exemple : réalistes et sans étiquette. Si elles ne doivent pas apparaître en production, elles n'y sont
+  pas, plutôt qu'un bandeau qui les signale.
+- Pas de tutoriel dans les écrans : ni encart « Comment ça marche », ni paragraphe d'aide au-dessus du contenu, ni
+  étapes numérotées. Un écran s'explique par ses libellés, l'ordre de ses éléments et ses états vides.
+- Si le concept demande une explication : une fenêtre à la première visite, courte (un titre, deux ou trois
+  phrases, un bouton « C'est parti »), sur le site flouté derrière (`<dialog>` + `::backdrop { backdrop-filter:
+  blur(…) }`), fermable au clavier (Échap) et au clic. Elle ne revient plus (mémorisé dans `localStorage`) mais se
+  rouvre par un petit « ? ».
+- Les états vides sont le seul autre endroit pour expliquer, en une phrase et au moment où ça sert (« Aucun site
+  pour l'instant. Ils apparaissent après la première mesure. »).
+
+## Passer au-dessus du « look IA » (d'après Tim, « the commodity ceiling »)
+
+Une interface générée par IA a l'air correcte, comme toutes les autres : c'est un plafond. Ce qui fait qu'un
+produit paraît soigné, ce sont les preuves accumulées à l'usage, à trois endroits que les outils d'IA oublient.
+
+- Les états sans gloire. À chaque action de l'utilisateur, il sait ce qui vient de se passer (retour visible), il
+  peut revenir en arrière (annuler, modifier, confirmation avant ce qui est irréversible) et il sait quoi faire
+  ensuite. Jamais « rien » après une action : un essai trop court, une liste vide, un envoi raté donnent quand même
+  un résultat ou une suite.
+- La cohérence d'un écran à l'autre. On l'utilise comme un seul produit pendant des mois : un même cas (quota
+  atteint, erreur, attente) a un seul motif partout, avec les chiffres précis (« 2 sur 2 utilisés, renouvelés le
+  1ᵉʳ janvier ») plutôt qu'un message générique. Une incohérence ralentit bien plus que les gens ne le disent.
+- Les pires moments. Un paiement refusé, une connexion perdue, une erreur : dire ce qui s'est passé, ce que la
+  personne peut vérifier et lui donner l'action ou le contact au même endroit. Un échec bien rattrapé laisse un
+  meilleur souvenir qu'aucun échec.
+- Pour le vérifier : parcourir le flux principal comme un vrai utilisateur, puis le casser exprès (couper le réseau
+  en plein milieu, vider chaque liste, provoquer chaque erreur) et soigner ces écrans autant que ceux du succès.
+  La liste des états à prévoir est dans STACK.md §9 (« États obligatoires de chaque écran »).
+
 ## Rappels
 
 - `uv run dev` (local, http://localhost:8000), `uv run check` (lint + tests, refusé au push s'il échoue),
