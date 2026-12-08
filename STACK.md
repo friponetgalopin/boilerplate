@@ -1030,8 +1030,9 @@ contrôle d'intégrité le dimanche. Échec → ntfy + e-mail. Sans `RESTIC_REPO
 
 Un projet de la stack comme les autres (dépôt `friponetgalopin/monitoring`, servi sur admin.ebgn.fr), interne
 (`public = false`), derrière le verrou par code (12 caractères). Il remplace un outil d'audience et un outil de supervision. Lecture seule : aucune
-action sur les projets. stack-deploy lui donne ses droits tout seul : membre du groupe `caddy` (journaux en 640) et
-sujet ntfy de la machine recopié dans `/home/monitoring/env` (`MONITORING_NTFY_TOPIC`).
+action sur les projets. stack-deploy lui donne ses droits tout seul : membre des groupes `caddy` (journaux en 640)
+et `systemd-journal` (page Journal), sujet ntfy de la machine recopié dans `/home/monitoring/env`
+(`MONITORING_NTFY_TOPIC`).
 
 **Trafic** — lecture des logs Caddy (aucun script dans les sites, aucun cookie) :
 - un timer toutes les 5 min lit `/var/log/caddy/*.access.log` (JSON, une ligne par requête) depuis la dernière
@@ -1051,8 +1052,9 @@ sujet ntfy de la machine recopié dans `/home/monitoring/env` (`MONITORING_NTFY_
 - rétention : mesures à la minute 7 jours.
 
 **Écrans** : accueil = vues et visiteurs des 30 derniers jours par site + état de chaque projet (vert/rouge,
-mémoire) ; une page par site (pages, référents, appareils) ; une page machine (24 h). Graphiques en **SVG rendu
-par le serveur** (aucune lib JS).
+mémoire) ; une page par site (pages, référents, appareils) ; une page machine (24 h) ; une page journal (les
+100 dernières lignes de `journalctl` par projet ou pour Caddy, rechargées toutes les 5 s, sans les requêtes
+réussies ; une trace d'erreur forme un seul bloc). Graphiques en **SVG rendu par le serveur** (aucune lib JS).
 
 ### Journaux et commandes utiles (SSH root)
 
